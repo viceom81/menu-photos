@@ -1,0 +1,32 @@
+name: 새 그림 가져오기
+# 상황판 저장소(viceom81/meal-tray)에 새로 생긴 급식 그림만 가져오고 list.json 을 새로 만들어요. 있는 그림은 덮어쓰거나 지우지 않아요.
+on:
+  schedule:
+    - cron: "30 5 * * *" # 날마다 오후 2시 30분(한국 시간)쯤
+  push:
+    branches: [main]
+    paths: ["photos/**", "photos_food/**", "photos_shared/**"]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: sync, cancel-in-progress: false }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: out }
+      - uses: actions/checkout@v4
+        with: { repository: viceom81/meal-tray, path: board, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: if [ -f board/tools/menu-photos/sync.mjs ]; then node board/tools/menu-photos/sync.mjs out; else echo "옮기는 도구가 아직 없어요"; fi
+      - run: |
+          cd out
+          git config user.name "menu-photos-bot"
+          git config user.email "menu-photos-bot@users.noreply.github.com"
+          git add photos photos_food photos_shared list.json
+          if git diff --cached --quiet; then echo "새 그림 없음"; exit 0; fi
+          git commit -m "새 급식 그림 가져오기 ($(TZ=Asia/Seoul date +%m/%d))"
+          git pull --rebase origin main
+          git push origin main
